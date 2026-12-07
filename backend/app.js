@@ -132,6 +132,204 @@ app.post("/login", (req, res) => {
   });
 });
 
+app.post("/intake", (req, res) => {
+  const fullName = (req.body.full_name || "").trim();
+  const phone = (req.body.phone || "").trim();
+  const plateNo = (req.body.plate_no || "").trim().toUpperCase();
+  const makeModel = (req.body.make_model || "").trim();
+  const year = req.body.year ? Number(req.body.year) : null;
+  const serviceTitle = (req.body.service_title || "").trim();
+  const bayNo = req.body.bay_no ? Number(req.body.bay_no) : null;
+  const estimatedCost = Number(req.body.estimated_cost) || 0;
+
+  if (!fullName || !phone || !plateNo || !makeModel || !serviceTitle) {
+    return res.status(400).json({
+      status: "error",
+      message: "ስም፣ ስልክ፣ ታርጋ፣ ሞዴል እና የሚሰራው ስራ መሞላት አለባቸው።",
+    });
+  }
+
+  // 1) ስልኩ ቀድሞ ካለ ያንኑ customer ውሰድ፤ ከሌለ አዲስ ፍጠር
+  const customerSql = `
+    INSERT INTO customers (full_name, phone)
+    VALUES (?, ?)
+    ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), full_name = VALUES(full_name)
+  `;
+
+  db.query(customerSql, [fullName, phone], (err, custResult) => {
+    if (err) {
+      console.error("customer insert error:", err.message);
+      return res
+        .status(500)
+        .json({ status: "error", message: "ደንበኛ ማስገባት አልተቻለም።" });
+    }
+
+    const customerId = custResult.insertId;
+
+    // 2) ታርጋው ቀድሞ ካለ ያንኑ vehicle ውሰድ፤ ከሌለ አዲስ ፍጠር
+    const vehicleSql = `
+      INSERT INTO vehicles (customer_id, plate_no, make_model, year)
+      VALUES (?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), make_model = VALUES(make_model)
+    `;
+
+    db.query(
+      vehicleSql,
+      [customerId, plateNo, makeModel, year],
+      (err2, vehResult) => {
+        if (err2) {
+          console.error("vehicle insert error:", err2.message);
+          return res
+            .status(500)
+            .json({ status: "error", message: "መኪና ማስገባት አልተቻለም።" });
+        }
+
+        const vehicleId = vehResult.insertId;
+
+        // 3) የዛሬውን የጥገና ስራ ፍጠር
+        const orderSql = `
+        INSERT INTO repair_orders (vehicle_id, bay_no, service_title, estimated_cost)
+        VALUES (?, ?, ?, ?)
+      `;
+
+        db.query(
+          orderSql,
+          [vehicleId, bayNo, serviceTitle, estimatedCost],
+          (err3, orderResult) => {
+            if (err3) {
+              console.error("order insert error:", err3.message);
+              return res
+                .status(500)
+                .json({ status: "error", message: "የጥገና ስራ ማስገባት አልተቻለም።" });
+            }
+
+            return res.status(201).json({
+              status: "success",
+              message: "ደንበኛ፣ መኪና እና የጥገና ስራ ተመዝግበዋል።",
+              order_id: orderResult.insertId,
+            });
+          },
+        );
+      },
+    );
+  });
+});
+
+const ALLOWED_STATUSES = [
+  "pending",
+  "in_progress",
+  "waiting_parts",
+  "ready",
+  "delivered",
+];
+
+app.get("/dashboard", (req, res) => {
+  const ordersSql = `
+    SELECT
+      r.id,
+      r.bay_no,
+      r.service_title,
+      r.status,
+      r.estimated_cost,
+      r.created_at,
+      c.full_name AS customer_name,
+      c.phone AS customer_phone,
+      v.plate_no,
+      v.make_model,
+      v.year,
+      e.first_name AS mechanic_first_name,
+      e.last_name AS mechanic_last_name
+    FROM repair_orders r
+    JOIN vehicles v ON v.id = r.vehicle_id
+    JOIN customers c ON c.id = v.customer_id
+    LEFT JOIN employ_test e ON e.id = r.employee_id
+    ORDER BY r.id DESC
+  `;
+
+  const summarySql = `
+    SELECT
+      COUNT(*) AS total_orders,
+      SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress_count,
+      SUM(CASE WHEN status = 'ready' THEN 1 ELSE 0 END) AS ready_count,
+      COALESCE(SUM(estimated_cost), 0) AS total_estimated_cost
+    FROM repair_orders
+  `;
+
+  db.query(ordersSql, (err, orders) => {
+    if (err) {
+      console.error("Dashboard orders query error:", err.message);
+      return res.status(500).json({
+        status: "error",
+        message: "Dashboard የስራ ዝርዝር ማምጣት አልተቻለም።",
+      });
+    }
+
+    db.query(summarySql, (err2, summaryRows) => {
+      if (err2) {
+        console.error("Dashboard summary query error:", err2.message);
+        return res.status(500).json({
+          status: "error",
+          message: "Dashboard ማጠቃለያ ማምጣት አልተቻለም።",
+        });
+      }
+
+      return res.status(200).json({
+        status: "success",
+        summary: summaryRows[0] || {
+          total_orders: 0,
+          in_progress_count: 0,
+          ready_count: 0,
+          total_estimated_cost: 0,
+        },
+        orders,
+      });
+    });
+  });
+});
+
+app.patch("/repair-orders/:id/status", (req, res) => {
+  const orderId = Number(req.params.id);
+  const nextStatus = (req.body.status || "").trim();
+
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    return res.status(400).json({
+      status: "error",
+      message: "ትክክለኛ የ order ID አይደለም።",
+    });
+  }
+
+  if (!ALLOWED_STATUSES.includes(nextStatus)) {
+    return res.status(400).json({
+      status: "error",
+      message: "ያልተፈቀደ status ነው።",
+    });
+  }
+
+  const sql = "UPDATE repair_orders SET status = ? WHERE id = ?";
+
+  db.query(sql, [nextStatus, orderId], (err, result) => {
+    if (err) {
+      console.error("Status update error:", err.message);
+      return res.status(500).json({
+        status: "error",
+        message: "Status ማዘምን አልተቻለም።",
+      });
+    }
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        status: "error",
+        message: "የጥገና ስራው አልተገኘም።",
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Status ተዘምኗል።",
+    });
+  });
+});
+
 const PORT = 5000;
 app.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
