@@ -1,13 +1,98 @@
+:root {
+  --bg-canvas: #f2f5f7;
+  --bg-canvas-alt: #e8eef2;
+  --bg-surface: #fafbfc;
+  --bg-subtle: #edf1f5;
+  --border-subtle: #dce3ea;
+  --border-strong: #c3ced9;
+  --ink-primary: #1e293b;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+  --accent: #1d6b66;
+  --accent-hover: #175753;
+  --accent-soft: #e2efed;
+  --accent-border: #b3d4cf;
+  --accent-ink: #f8fafb;
+  --shadow-card: 0 8px 24px rgba(30, 41, 59, 0.05);
+  --radius-card: 14px;
+  --radius-control: 9px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
     sans-serif;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+  font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  letter-spacing: 0.01em;
+}
+
+.status-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+.status-badge.pending {
+  background-color: #fbf3df;
+  border-color: #e2c88d;
+  color: #7a520d;
+}
+
+.status-badge.in-progress {
+  background-color: #e6effa;
+  border-color: #b7cde8;
+  color: #1f4c7f;
+}
+
+.status-badge.completed {
+  background-color: #e3f2ec;
+  border-color: #a9d3c3;
+  color: #165941;
+}
+
+.status-badge.error,
+.status-badge.auth {
+  background-color: #fae9e9;
+  border-color: #e2b4b4;
+  color: #8a2626;
 }

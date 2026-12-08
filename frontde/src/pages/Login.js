@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { API_BASE_URL, parseJsonSafe, useAuth } from "../context/AuthContext";
 import "./AddEmployee.css";
 
 function Login() {
@@ -9,7 +10,25 @@ function Login() {
   const [isError, setIsError] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const redirectTimerRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
+  const { setEmployee } = useAuth();
+  const redirectedFrom = location.state?.from;
+  const routeLabels = {
+    "/dashboard": "admin dashboard",
+    "/intake": "vehicle intake",
+    "/add-employee": "staff management",
+  };
+  const targetLabel = routeLabels[redirectedFrom] || redirectedFrom;
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -22,33 +41,35 @@ function Login() {
       password: password,
     };
 
-    const apiUrl = "http://localhost:5000/login";
+    const apiUrl = `${API_BASE_URL}/login`;
     const requestOptions = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify(loginData),
     };
 
     fetch(apiUrl, requestOptions)
       .then((res) =>
-        res.json().then((data) => ({ statusCode: res.status, data })),
+        parseJsonSafe(res).then((data) => ({ statusCode: res.status, data })),
       )
       .then(({ statusCode, data }) => {
         const succeeded = data.status === "success" && statusCode < 400;
         setIsError(!succeeded);
-        setResponseMessage(data.message || "Login completed");
+        setResponseMessage(data.message || "Login completed.");
 
         if (succeeded) {
-          setTimeout(() => {
-            navigate("/");
+          setEmployee(data.employee || null);
+          const targetPath = redirectedFrom || "/";
+          redirectTimerRef.current = setTimeout(() => {
+            navigate(targetPath, { replace: true });
           }, 1500);
         }
       })
-      .catch((error) => {
-        console.log(error);
+      .catch(() => {
         setIsError(true);
         setResponseMessage(
-          "ሰርቨሩ ጋር መገናኘት አልተቻለም። Backend (Port 5000) መነሳቱን አረጋግጥ።",
+          "Unable to reach the garage API server. Confirm the backend is running.",
         );
       })
       .finally(() => {
@@ -59,26 +80,42 @@ function Login() {
   return (
     <div className="employee-page">
       <div className="employee-card">
-        <h1 className="employee-title">Login</h1>
-        <p className="employee-subtitle">Abe's Garage staff sign in</p>
+        <h1 className="employee-title">Staff sign in</h1>
+        <p className="employee-subtitle">
+          Sign in to access vehicle intake and staff records.
+        </p>
+
+        {!responseMessage && redirectedFrom && (
+          <div className="notice error" role="status">
+            <span className="status-badge auth">Auth required</span>
+            <p className="notice-text">
+              Please sign in to continue to {targetLabel}.
+            </p>
+          </div>
+        )}
 
         {responseMessage && (
           <div
             className={`notice ${isError ? "error" : "success"}`}
             role="status"
           >
-            <h2>{responseMessage}</h2>
+            <span
+              className={`status-badge ${isError ? "error" : "completed"}`}
+            >
+              {isError ? "Error" : "Signed in"}
+            </span>
+            <p className="notice-text">{responseMessage}</p>
           </div>
         )}
 
         <form onSubmit={handleSubmit}>
           <div className="field">
-            <label htmlFor="email">Email:</label>
+            <label htmlFor="email">Email</label>
             <input
               type="email"
               id="email"
               name="email"
-              placeholder="name@example.com"
+              placeholder="staff@abesgarage.com"
               value={emailAddress}
               onChange={(event) => setEmailAddress(event.target.value)}
               autoComplete="email"
@@ -87,13 +124,13 @@ function Login() {
           </div>
 
           <div className="field">
-            <label htmlFor="password">Password:</label>
+            <label htmlFor="password">Password</label>
             <div className="password-wrap">
               <input
                 type={showPassword ? "text" : "password"}
                 id="password"
                 name="password"
-                placeholder="Enter password"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 autoComplete="current-password"
@@ -110,7 +147,7 @@ function Login() {
           </div>
 
           <button type="submit" className="submit-btn" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting..." : "Submit"}
+            {isSubmitting ? "Signing in..." : "Sign in"}
           </button>
         </form>
       </div>

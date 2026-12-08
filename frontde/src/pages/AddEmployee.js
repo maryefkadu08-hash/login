@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { API_BASE_URL, parseJsonSafe, useAuth } from "../context/AuthContext";
 import "./AddEmployee.css";
 
 function AddEmployee() {
@@ -10,6 +11,7 @@ function AddEmployee() {
   const [isError, setIsError] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { setEmployee } = useAuth();
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -24,21 +26,31 @@ function AddEmployee() {
       password: password,
     };
 
-    const apiUrl = "http://localhost:5000/add-employ";
+    const apiUrl = `${API_BASE_URL}/add-employ`;
     const requestOptions = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify(data),
     };
 
     fetch(apiUrl, requestOptions)
-      .then((res) => res.json().then((body) => ({ ok: res.ok, body })))
-      .then(({ ok, body }) => {
-        console.log(body);
+      .then((res) =>
+        parseJsonSafe(res).then((body) => ({
+          ok: res.ok,
+          status: res.status,
+          body,
+        })),
+      )
+      .then(({ ok, status, body }) => {
+        if (status === 401) {
+          setEmployee(null);
+          return;
+        }
         setIsError(!ok);
         setResponseMessage(
           body.message ||
-            (ok ? "Employee added successfully!" : "Failed to add employ"),
+            (ok ? "Staff member added successfully." : "Failed to add staff member."),
         );
 
         if (ok) {
@@ -48,11 +60,10 @@ function AddEmployee() {
           setPassword("");
         }
       })
-      .catch((error) => {
-        console.log(error);
+      .catch(() => {
         setIsError(true);
         setResponseMessage(
-          "ሰርቨሩ ጋር መገናኘት አልተቻለም። Backend (Port 5000) መነሳቱን አረጋግጥ።",
+          "Unable to reach the garage API server. Confirm the backend is running.",
         );
       })
       .finally(() => {
@@ -63,49 +74,61 @@ function AddEmployee() {
   return (
     <div className="employee-page">
       <div className="employee-card">
-        <h1 className="employee-title">Add employee</h1>
-        <p className="employee-subtitle">Abe's Garage staff registration</p>
+        <h1 className="employee-title">Add staff member</h1>
+        <p className="employee-subtitle">
+          Create portal credentials for a garage employee.
+        </p>
 
         {responseMessage && (
-          <div className={`notice ${isError ? "error" : "success"}`}>
-            <h2>{responseMessage}</h2>
+          <div
+            className={`notice ${isError ? "error" : "success"}`}
+            role="status"
+          >
+            <span
+              className={`status-badge ${isError ? "error" : "completed"}`}
+            >
+              {isError ? "Error" : "Completed"}
+            </span>
+            <p className="notice-text">{responseMessage}</p>
           </div>
         )}
 
         <form onSubmit={handleSubmit}>
-          <div className="field">
-            <label htmlFor="fname">First name:</label>
-            <input
-              type="text"
-              id="fname"
-              name="fname"
-              placeholder="e.g. Abebe"
-              value={firstName}
-              onChange={(event) => setFirstName(event.target.value)}
-              required
-            />
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="fname">First name</label>
+              <input
+                type="text"
+                id="fname"
+                name="fname"
+                placeholder="Abebe"
+                value={firstName}
+                onChange={(event) => setFirstName(event.target.value)}
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="lname">Last name</label>
+              <input
+                type="text"
+                id="lname"
+                name="lname"
+                placeholder="Kebede"
+                value={lastName}
+                onChange={(event) => setLastName(event.target.value)}
+                required
+              />
+            </div>
           </div>
 
           <div className="field">
-            <label htmlFor="lname">Last name:</label>
-            <input
-              type="text"
-              id="lname"
-              name="lname"
-              placeholder="e.g. Kebede"
-              value={lastName}
-              onChange={(event) => setLastName(event.target.value)}
-              required
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="email">Email:</label>
+            <label htmlFor="email">Work email</label>
             <input
               type="email"
               id="email"
               name="email"
-              placeholder="name@example.com"
+              placeholder="name@abesgarage.com"
               value={emailAddress}
               onChange={(event) => setEmailAddress(event.target.value)}
               required
@@ -113,13 +136,13 @@ function AddEmployee() {
           </div>
 
           <div className="field">
-            <label htmlFor="password">Password:</label>
+            <label htmlFor="password">Password</label>
             <div className="password-wrap">
               <input
                 type={showPassword ? "text" : "password"}
                 id="password"
                 name="password"
-                placeholder="Enter password"
+                placeholder="Create a password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 required
@@ -135,7 +158,7 @@ function AddEmployee() {
           </div>
 
           <button type="submit" className="submit-btn" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting..." : "Submit"}
+            {isSubmitting ? "Saving..." : "Add staff member"}
           </button>
         </form>
       </div>
